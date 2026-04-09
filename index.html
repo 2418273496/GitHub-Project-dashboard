@@ -1,0 +1,1998 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitScope - GitHub 项目监控仪表盘</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0D1117;
+            --bg-secondary: #161B22;
+            --bg-tertiary: #21262D;
+            --bg-hover: #30363D;
+            --text-primary: #E6EDF3;
+            --text-secondary: #8B949E;
+            --text-tertiary: #484F58;
+            --color-accent: #58A6FF;
+            --color-accent-hover: #79C0FF;
+            --color-success: #3FB950;
+            --color-warning: #D29922;
+            --color-danger: #F85149;
+            --color-purple: #BC8CFF;
+            --border-color: #30363D;
+            --border-active: #58A6FF;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'PingFang SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* 导航栏 */
+        nav {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 16px 24px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .nav-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .logo span {
+            color: var(--color-accent);
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 24px;
+        }
+
+        .nav-tab {
+            padding: 8px 16px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-radius: 6px;
+            transition: all 0.3s ease;
+        }
+
+        .nav-tab.active {
+            color: var(--color-accent);
+            background: var(--bg-hover);
+        }
+
+        .nav-tab:hover {
+            color: var(--color-accent-hover);
+            background: var(--bg-hover);
+        }
+
+        .nav-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .rate-limit {
+            font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .rate-limit.low {
+            color: var(--color-danger);
+        }
+
+        .token-btn {
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .token-btn:hover {
+            background: var(--bg-hover);
+            color: var(--color-accent);
+        }
+
+        /* 主内容 */
+        .main-content {
+            min-height: 80vh;
+        }
+
+        .page {
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+
+        .page.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* 统计卡片 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 32px;
+        }
+
+        .stat-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px 24px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(88, 166, 255, 0.1);
+            border-color: var(--color-accent);
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--color-accent), var(--color-purple));
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+            font-size: 28px;
+            font-weight: bold;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+
+        .stat-label {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        /* 搜索框 */
+        .search-container {
+            margin-bottom: 24px;
+        }
+
+        .search-input {
+            width: 100%;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: var(--text-primary);
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: var(--color-accent);
+            box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.1);
+        }
+
+        /* 表格 */
+        .repo-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 32px;
+        }
+
+        .repo-table th,
+        .repo-table td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .repo-table th {
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .repo-table tr:hover {
+            background: var(--bg-hover);
+        }
+
+        .repo-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* 仓库信息 */
+        .repo-info {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+        }
+
+        .repo-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+
+        .repo-details h4 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .repo-details p {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .repo-owner {
+            color: var(--color-accent);
+            font-size: 14px;
+        }
+
+        /* 语言标签 */
+        .language-tag {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .language-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        /* 数字格式化 */
+        .num-format {
+            font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+            font-size: 14px;
+        }
+
+        /* 按钮 */
+        .btn {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            background: var(--bg-hover);
+            border-color: var(--color-accent);
+        }
+
+        .btn-primary {
+            background: var(--color-accent);
+            color: white;
+            border-color: var(--color-accent);
+        }
+
+        .btn-primary:hover {
+            background: var(--color-accent-hover);
+        }
+
+        /* 收藏按钮 */
+        .star-btn {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: var(--text-tertiary);
+            transition: all 0.3s ease;
+        }
+
+        .star-btn.starred {
+            color: var(--color-warning);
+        }
+
+        .star-btn:hover {
+            color: var(--color-warning);
+            transform: scale(1.1);
+        }
+
+        /* 图表容器 */
+        .chart-container {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .chart-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: var(--text-primary);
+        }
+
+        /* 两列布局 */
+        .two-column {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            margin-bottom: 24px;
+        }
+
+        /* 贡献者列表 */
+        .contributors-list {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .contributor-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+            padding: 12px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .contributor-item:hover {
+            background: var(--bg-hover);
+        }
+
+        .contributor-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .contributor-info {
+            flex: 1;
+        }
+
+        .contributor-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .contributor-commits {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .contributor-bar {
+            width: 100px;
+            height: 6px;
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .contributor-progress {
+            height: 100%;
+            background: var(--color-accent);
+            border-radius: 3px;
+        }
+
+        /* 仓库详情卡片 */
+        .repo-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .repo-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .repo-header-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 16px;
+            object-fit: cover;
+        }
+
+        .repo-header-info h2 {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .repo-header-description {
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+        }
+
+        .repo-stats {
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+
+        .repo-stat {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+        }
+
+        .repo-stat span {
+            font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+            color: var(--color-accent);
+        }
+
+        /* Issue 统计 */
+        .issue-stats {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .issue-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .issue-stat-item {
+            text-align: center;
+        }
+
+        .issue-stat-value {
+            font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .issue-stat-label {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        /* 对比分析 */
+        .compare-inputs {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+
+        .compare-input {
+            flex: 1;
+            min-width: 200px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: var(--text-primary);
+            font-size: 16px;
+        }
+
+        .compare-input:focus {
+            outline: none;
+            border-color: var(--color-accent);
+        }
+
+        /* 空状态 */
+        .empty-state {
+            text-align: center;
+            padding: 64px 24px;
+            color: var(--text-secondary);
+        }
+
+        .empty-state h3 {
+            font-size: 20px;
+            margin-bottom: 12px;
+            color: var(--text-primary);
+        }
+
+        /* 加载状态 */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--bg-tertiary);
+            border-top: 3px solid var(--color-accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* 骨架屏 */
+        .skeleton {
+            background: linear-gradient(90deg, var(--bg-tertiary), var(--bg-hover), var(--bg-tertiary));
+            background-size: 200% 100%;
+            animation: skeleton-loading 1.5s ease-in-out infinite;
+            border-radius: 6px;
+        }
+
+        @keyframes skeleton-loading {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* 弹窗 */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            display: none;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            width: 90%;
+            max-width: 500px;
+            animation: modal-fade-in 0.3s ease;
+        }
+
+        @keyframes modal-fade-in {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .modal-close:hover {
+            color: var(--text-primary);
+        }
+
+        .modal-body {
+            margin-bottom: 20px;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .nav-tabs {
+                gap: 12px;
+            }
+
+            .nav-tab {
+                padding: 6px 12px;
+                font-size: 14px;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .two-column {
+                grid-template-columns: 1fr;
+            }
+
+            .compare-inputs {
+                flex-direction: column;
+            }
+
+            .compare-input {
+                width: 100%;
+            }
+
+            .repo-table {
+                font-size: 14px;
+            }
+
+            .repo-table th,
+            .repo-table td {
+                padding: 8px 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav>
+        <div class="nav-content">
+            <div class="logo">
+                📊 Git<span>Scope</span>
+            </div>
+            <div class="nav-tabs">
+                <a href="#trending" class="nav-tab active" data-page="trending">热门项目</a>
+                <a href="#detail" class="nav-tab" data-page="detail">项目详情</a>
+                <a href="#compare" class="nav-tab" data-page="compare">对比分析</a>
+                <a href="#favorites" class="nav-tab" data-page="favorites">我的收藏</a>
+            </div>
+            <div class="nav-right">
+                <button class="token-btn" id="tokenBtn">🔑 Token设置</button>
+                <div class="rate-limit" id="rateLimit">📡 剩余请求: 60/60</div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容 -->
+    <div class="container">
+        <!-- 热门项目页 -->
+        <div class="page active" id="trending">
+            <!-- 统计概览 -->
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-card">
+                    <div class="stat-value" id="totalRepos">0</div>
+                    <div class="stat-label">追踪项目数</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalStars">0</div>
+                    <div class="stat-label">总 Star 数</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalContributors">0</div>
+                    <div class="stat-label">总贡献者</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="weeklyUpdates">0</div>
+                    <div class="stat-label">本周更新</div>
+                </div>
+            </div>
+
+            <!-- 搜索框 -->
+            <div class="search-container">
+                <input type="text" class="search-input" id="searchInput" placeholder="搜索仓库...">
+            </div>
+
+            <!-- 热门仓库列表 -->
+            <table class="repo-table" id="repoTable">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">#</th>
+                        <th style="width: 40px;">收藏</th>
+                        <th style="width: 250px;">项目</th>
+                        <th style="width: 100px;">语言</th>
+                        <th style="width: 100px;">Stars</th>
+                        <th style="width: 90px;">Forks</th>
+                        <th style="width: 80px;">Issues</th>
+                        <th style="width: 100px;">最近更新</th>
+                        <th style="width: 80px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="repoTableBody">
+                    <!-- 加载中 -->
+                    <tr>
+                        <td colspan="9" class="loading">
+                            <div class="loading-spinner"></div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- 语言分布饼图 -->
+            <div class="chart-container">
+                <h3 class="chart-title">语言分布</h3>
+                <canvas id="languageChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 项目详情页 -->
+        <div class="page" id="detail">
+            <!-- 搜索框 -->
+            <div class="search-container" style="display: flex; gap: 12px; align-items: center;">
+                <input type="text" class="search-input" id="detailSearchInput" placeholder="输入 owner/repo (例如: vuejs/vue)">
+                <button class="btn btn-primary" id="detailSearchBtn">分析</button>
+            </div>
+
+            <!-- 仓库信息卡片 -->
+            <div class="repo-card" id="repoCard" style="display: none;">
+                <div class="repo-header">
+                    <img src="" alt="Avatar" class="repo-header-avatar" id="repoAvatar">
+                    <div class="repo-header-info">
+                        <h2 id="repoName">仓库名称</h2>
+                        <p class="repo-header-description" id="repoDescription">仓库描述</p>
+                        <div class="repo-stats">
+                            <div class="repo-stat">
+                                ⭐ <span id="repoStars">0</span>
+                            </div>
+                            <div class="repo-stat">
+                                🍴 <span id="repoForks">0</span>
+                            </div>
+                            <div class="repo-stat">
+                                📋 <span id="repoIssues">0</span>
+                            </div>
+                            <div class="repo-stat">
+                                👀 <span id="repoWatchers">0</span>
+                            </div>
+                            <div class="repo-stat" id="repoLanguage">
+                                语言: <span>JavaScript</span>
+                            </div>
+                            <div class="repo-stat" id="repoLicense">
+                                📜 <span>MIT</span>
+                            </div>
+                        </div>
+                        <div style="margin-top: 12px; font-size: 14px; color: var(--text-secondary);">
+                            <span id="repoCreated">创建于 2024-01-01</span> · 
+                            <span id="repoUpdated">最后推送: 2小时前</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Star 增长趋势图 -->
+            <div class="chart-container" id="starChartContainer" style="display: none;">
+                <h3 class="chart-title">Star 增长趋势</h3>
+                <canvas id="starChart"></canvas>
+            </div>
+
+            <!-- 提交频率图 -->
+            <div class="chart-container" id="commitChartContainer" style="display: none;">
+                <h3 class="chart-title">提交频率</h3>
+                <canvas id="commitChart"></canvas>
+            </div>
+
+            <!-- 贡献者和语言构成 -->
+            <div class="two-column">
+                <!-- 贡献者排行榜 -->
+                <div class="contributors-list" id="contributorsList" style="display: none;">
+                    <h3 class="chart-title">贡献者排行榜</h3>
+                    <div id="contributorsContainer"></div>
+                </div>
+
+                <!-- 语言构成饼图 -->
+                <div class="chart-container" id="languagesChartContainer" style="display: none;">
+                    <h3 class="chart-title">语言构成</h3>
+                    <canvas id="languagesChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Issue 统计 -->
+            <div class="issue-stats" id="issueStats" style="display: none;">
+                <h3 class="chart-title">Issue 统计</h3>
+                <div class="issue-stats-grid">
+                    <div class="issue-stat-item">
+                        <div class="issue-stat-value" id="openIssues">0</div>
+                        <div class="issue-stat-label">开放</div>
+                    </div>
+                    <div class="issue-stat-item">
+                        <div class="issue-stat-value" id="closedIssues">0</div>
+                        <div class="issue-stat-label">已关闭</div>
+                    </div>
+                    <div class="issue-stat-item">
+                        <div class="issue-stat-value" id="issueCloseRate">0%</div>
+                        <div class="issue-stat-label">关闭率</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 对比分析页 -->
+        <div class="page" id="compare">
+            <!-- 输入框 -->
+            <div class="compare-inputs">
+                <input type="text" class="compare-input" id="compareInput1" placeholder="输入仓库 1 (owner/repo)">
+                <input type="text" class="compare-input" id="compareInput2" placeholder="输入仓库 2 (owner/repo)">
+                <input type="text" class="compare-input" id="compareInput3" placeholder="输入仓库 3 (owner/repo, 可选)">
+                <button class="btn btn-primary" id="compareBtn">开始对比</button>
+            </div>
+
+            <!-- 雷达图对比 -->
+            <div class="chart-container" id="radarChartContainer" style="display: none;">
+                <h3 class="chart-title">多维度对比</h3>
+                <canvas id="radarChart"></canvas>
+            </div>
+
+            <!-- 柱状图对比 -->
+            <div class="chart-container" id="barChartContainer" style="display: none;">
+                <h3 class="chart-title">各维度数值对比</h3>
+                <canvas id="barChart"></canvas>
+            </div>
+
+            <!-- 详细数据表格 -->
+            <div class="chart-container" id="compareTableContainer" style="display: none;">
+                <h3 class="chart-title">详细数据对比</h3>
+                <table class="repo-table" id="compareTable">
+                    <thead>
+                        <tr>
+                            <th>指标</th>
+                            <th id="compareRepo1">仓库 1</th>
+                            <th id="compareRepo2">仓库 2</th>
+                            <th id="compareRepo3">仓库 3</th>
+                        </tr>
+                    </thead>
+                    <tbody id="compareTableBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 我的收藏页 -->
+        <div class="page" id="favorites">
+            <div id="favoritesList">
+                <!-- 空状态 -->
+                <div class="empty-state">
+                    <h3>还没有收藏项目</h3>
+                    <p>去热门项目列表添加吧！</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Token 设置弹窗 -->
+    <div class="modal" id="tokenModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title">🔑 GitHub Token 设置</h3>
+                <button class="modal-close" id="modalClose">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>输入 Personal Access Token:</p>
+                <input type="text" class="search-input" id="tokenInput" style="margin-top: 12px;">
+                <p style="margin-top: 16px; font-size: 14px; color: var(--text-secondary);">
+                    💡 Token 是可选的。不设置时使用匿名模式（60次/小时）。设置后提升到 5000次/小时。<br>
+                    Token 不会上传到任何服务器，仅存储在本地浏览器中。
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" id="modalCancel">取消</button>
+                <button class="btn btn-primary" id="modalSave">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 工具函数
+        function formatNumber(num) {
+            return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        }
+
+        function formatCompact(num) {
+            if (num >= 1000000) {
+                return (num / 1000000).toFixed(1) + 'M';
+            } else if (num >= 1000) {
+                return (num / 1000).toFixed(1) + 'k';
+            }
+            return num.toString();
+        }
+
+        function timeAgo(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const diffInSeconds = Math.floor((now - date) / 1000);
+
+            if (diffInSeconds < 60) return `${diffInSeconds}秒前`;
+            if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}分钟前`;
+            if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}小时前`;
+            if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)}天前`;
+            if (diffInSeconds < 2592000) return `${Math.floor(diffInSeconds / 604800)}周前`;
+            return `${Math.floor(diffInSeconds / 2592000)}个月前`;
+        }
+
+        const LANGUAGE_COLORS = {
+            'JavaScript': '#F7DF1E',
+            'TypeScript': '#3178C6',
+            'Python': '#3572A5',
+            'Java': '#B07219',
+            'Go': '#00ADD8',
+            'Rust': '#DEA584',
+            'C++': '#F34B7D',
+            'C': '#555555',
+            'C#': '#178600',
+            'PHP': '#4F5D95',
+            'Ruby': '#701516',
+            'Swift': '#F05138',
+            'Kotlin': '#A97BFF',
+            'Dart': '#00B4AB',
+            'Shell': '#89E051',
+            'HTML': '#E34C26',
+            'CSS': '#563D7C',
+            'Vue': '#41B883',
+            'SCSS': '#C6538C',
+        };
+
+        function getLanguageColor(language) {
+            return LANGUAGE_COLORS[language] || '#8B949E';
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toISOString().split('T')[0];
+        }
+
+        function calcPercentage(part, total) {
+            if (total === 0) return 0;
+            return Math.round((part / total) * 100);
+        }
+
+        function aggregateByDay(commits) {
+            const dailyCommits = {};
+            commits.forEach(commit => {
+                const date = formatDate(commit.commit.author.date);
+                dailyCommits[date] = (dailyCommits[date] || 0) + 1;
+            });
+            return dailyCommits;
+        }
+
+        function normalizeForRadar(repos, dimensions) {
+            const maxValues = {};
+            dimensions.forEach(dim => {
+                maxValues[dim] = Math.max(...repos.map(repo => repo[dim] || 0));
+            });
+
+            return repos.map(repo => {
+                const normalized = {};
+                dimensions.forEach(dim => {
+                    if (maxValues[dim] === 0) {
+                        normalized[dim] = 0;
+                    } else {
+                        normalized[dim] = Math.min(100, (repo[dim] / maxValues[dim]) * 100);
+                    }
+                });
+                return normalized;
+            });
+        }
+
+        // 本地存储封装
+        class Storage {
+            static get(key) {
+                try {
+                    return JSON.parse(localStorage.getItem(key));
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            static set(key, value) {
+                try {
+                    localStorage.setItem(key, JSON.stringify(value));
+                } catch (e) {
+                    console.error('LocalStorage error:', e);
+                }
+            }
+
+            static remove(key) {
+                localStorage.removeItem(key);
+            }
+        }
+
+        // GitHub API 封装
+        class GitHubAPI {
+            constructor() {
+                this.baseURL = 'https://api.github.com';
+                this.token = Storage.get('github_token') || '';
+            }
+
+            setToken(token) {
+                this.token = token;
+                Storage.set('github_token', token);
+            }
+
+            getHeaders() {
+                const headers = {
+                    'Accept': 'application/vnd.github.v3+json'
+                };
+                if (this.token) {
+                    headers['Authorization'] = `token ${this.token}`;
+                }
+                return headers;
+            }
+
+            async request(endpoint, options = {}) {
+                const url = `${this.baseURL}${endpoint}`;
+                const config = {
+                    headers: this.getHeaders(),
+                    ...options
+                };
+
+                console.log('Making API request to:', url);
+                
+                try {
+                    const response = await fetch(url, config);
+                    
+                    // 更新速率限制信息
+                    this.updateRateLimit(response.headers);
+
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        console.error('API error response:', errorText);
+                        throw new Error(`API error: ${response.status} ${response.statusText} - ${errorText}`);
+                    }
+
+                    const json = await response.json();
+                    console.log('API response:', json);
+                    return json;
+                } catch (error) {
+                    console.error('API request failed:', error);
+                    throw error;
+                }
+            }
+
+            updateRateLimit(headers) {
+                const limit = headers.get('X-RateLimit-Limit');
+                const remaining = headers.get('X-RateLimit-Remaining');
+                if (limit && remaining) {
+                    const rateLimitEl = document.getElementById('rateLimit');
+                    rateLimitEl.textContent = `📡 剩余请求: ${remaining}/${limit}`;
+                    if (parseInt(remaining) < 5) {
+                        rateLimitEl.classList.add('low');
+                    } else {
+                        rateLimitEl.classList.remove('low');
+                    }
+                }
+            }
+
+            async getTrendingRepos() {
+                return this.request('/search/repositories?q=stars:>1000&sort=stars&order=desc&per_page=20');
+            }
+
+            async getRepoInfo(owner, repo) {
+                return this.request(`/repos/${owner}/${repo}`);
+            }
+
+            async getStargazers(owner, repo) {
+                const headers = this.getHeaders();
+                headers['Accept'] = 'application/vnd.github.v3.star+json';
+                const url = `${this.baseURL}/repos/${owner}/${repo}/stargazers?per_page=100`;
+                const response = await fetch(url, {
+                    headers
+                });
+                this.updateRateLimit(response.headers);
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.status} ${response.statusText}`);
+                }
+                return await response.json();
+            }
+
+            async getContributors(owner, repo) {
+                return this.request(`/repos/${owner}/${repo}/contributors?per_page=10`);
+            }
+
+            async getCommits(owner, repo) {
+                return this.request(`/repos/${owner}/${repo}/commits?per_page=100`);
+            }
+
+            async getIssues(owner, repo) {
+                return this.request(`/repos/${owner}/${repo}/issues?state=all&per_page=100`);
+            }
+
+            async getLanguages(owner, repo) {
+                return this.request(`/repos/${owner}/${repo}/languages`);
+            }
+        }
+
+        // 应用类
+        class GitScopeApp {
+            constructor() {
+                this.api = new GitHubAPI();
+                this.repos = [];
+                this.favorites = Storage.get('favorites') || [];
+                this.init();
+            }
+
+            init() {
+                this.setupEventListeners();
+                this.setupTabNavigation();
+                this.loadTrendingRepos();
+                this.updateStats();
+            }
+
+            setupEventListeners() {
+                // Token 设置
+                document.getElementById('tokenBtn').addEventListener('click', () => {
+                    document.getElementById('tokenModal').classList.add('active');
+                });
+
+                document.getElementById('modalClose').addEventListener('click', () => {
+                    document.getElementById('tokenModal').classList.remove('active');
+                });
+
+                document.getElementById('modalCancel').addEventListener('click', () => {
+                    document.getElementById('tokenModal').classList.remove('active');
+                });
+
+                document.getElementById('modalSave').addEventListener('click', () => {
+                    const token = document.getElementById('tokenInput').value;
+                    this.api.setToken(token);
+                    document.getElementById('tokenModal').classList.remove('active');
+                });
+
+                // 项目详情搜索
+                document.getElementById('detailSearchBtn').addEventListener('click', () => {
+                    const input = document.getElementById('detailSearchInput').value.trim();
+                    if (input) {
+                        const [owner, repo] = input.split('/');
+                        if (owner && repo) {
+                            this.loadRepoDetail(owner, repo);
+                        }
+                    }
+                });
+
+                // 对比分析
+                document.getElementById('compareBtn').addEventListener('click', () => {
+                    const repo1 = document.getElementById('compareInput1').value.trim();
+                    const repo2 = document.getElementById('compareInput2').value.trim();
+                    const repo3 = document.getElementById('compareInput3').value.trim();
+
+                    if (repo1 && repo2) {
+                        this.compareRepos([repo1, repo2, repo3].filter(Boolean));
+                    }
+                });
+
+                // 搜索过滤
+                document.getElementById('searchInput').addEventListener('input', (e) => {
+                    this.filterRepos(e.target.value);
+                });
+            }
+
+            setupTabNavigation() {
+                const tabs = document.querySelectorAll('.nav-tab');
+                tabs.forEach(tab => {
+                    tab.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const pageId = tab.dataset.page;
+                        
+                        // 更新 active 状态
+                        tabs.forEach(t => t.classList.remove('active'));
+                        tab.classList.add('active');
+
+                        // 显示对应页面
+                        const pages = document.querySelectorAll('.page');
+                        pages.forEach(page => page.classList.remove('active'));
+                        document.getElementById(pageId).classList.add('active');
+
+                        // 加载对应页面数据
+                        if (pageId === 'favorites') {
+                            this.loadFavorites();
+                        } else if (pageId === 'trending' && this.repos.length === 0) {
+                            this.loadTrendingRepos();
+                        }
+                    });
+                });
+            }
+
+            async loadTrendingRepos() {
+                try {
+                    console.log('Loading trending repos...');
+                    const data = await this.api.getTrendingRepos();
+                    console.log('Trending repos loaded:', data);
+                    this.repos = data.items;
+                    this.renderRepoTable();
+                    this.renderLanguageChart();
+                } catch (error) {
+                    console.error('Failed to load trending repos:', error);
+                    const tbody = document.getElementById('repoTableBody');
+                    let errorMessage = '加载失败，请检查网络连接或稍后重试';
+                    if (error.message) {
+                        errorMessage += ' (' + error.message + ')';
+                    }
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="9" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+                                ${errorMessage}
+                            </td>
+                        </tr>
+                    `;
+                }
+            }
+
+            renderRepoTable() {
+                const tbody = document.getElementById('repoTableBody');
+                tbody.innerHTML = '';
+
+                this.repos.forEach((repo, index) => {
+                    const isStarred = this.favorites.some(fav => fav.full_name === repo.full_name);
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${index + 1}</td>
+                        <td>
+                            <button class="star-btn ${isStarred ? 'starred' : ''}" data-repo="${repo.full_name}">
+                                ⭐
+                            </button>
+                        </td>
+                        <td>
+                            <div class="repo-info">
+                                <img src="${repo.owner.avatar_url}" alt="Avatar" class="repo-avatar">
+                                <div class="repo-details">
+                                    <h4>
+                                        <span class="repo-owner">${repo.owner.login}</span> / ${repo.name}
+                                    </h4>
+                                    <p>${repo.description || '无描述'}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            ${repo.language ? `
+                                <div class="language-tag">
+                                    <div class="language-dot" style="background-color: ${getLanguageColor(repo.language)}"></div>
+                                    <span>${repo.language}</span>
+                                </div>
+                            ` : '-'}
+                        </td>
+                        <td class="num-format">${formatCompact(repo.stargazers_count)}</td>
+                        <td class="num-format">${formatCompact(repo.forks_count)}</td>
+                        <td class="num-format">${repo.open_issues_count}</td>
+                        <td>${timeAgo(repo.updated_at)}</td>
+                        <td>
+                            <button class="btn" onclick="app.viewRepoDetail('${repo.owner.login}', '${repo.name}')">
+                                查看详情
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+
+                // 添加收藏按钮事件
+                document.querySelectorAll('.star-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const repoFullName = e.target.dataset.repo;
+                        this.toggleFavorite(repoFullName);
+                    });
+                });
+            }
+
+            renderLanguageChart() {
+                const languageCounts = {};
+                this.repos.forEach(repo => {
+                    if (repo.language) {
+                        languageCounts[repo.language] = (languageCounts[repo.language] || 0) + 1;
+                    }
+                });
+
+                const ctx = document.getElementById('languageChart').getContext('2d');
+                if (window.languageChart && typeof window.languageChart.destroy === 'function') {
+                    window.languageChart.destroy();
+                }
+
+                window.languageChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: Object.keys(languageCounts),
+                        datasets: [{
+                            data: Object.values(languageCounts),
+                            backgroundColor: Object.keys(languageCounts).map(lang => getLanguageColor(lang)),
+                            borderWidth: 1,
+                            borderColor: '#161B22'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: {
+                                    color: '#E6EDF3'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            toggleFavorite(repoFullName) {
+                const repo = this.repos.find(r => r.full_name === repoFullName);
+                if (!repo) return;
+
+                const index = this.favorites.findIndex(fav => fav.full_name === repoFullName);
+                if (index > -1) {
+                    this.favorites.splice(index, 1);
+                } else {
+                    this.favorites.push({
+                        full_name: repo.full_name,
+                        name: repo.name,
+                        owner: repo.owner.login,
+                        stargazers_count: repo.stargazers_count,
+                        forks_count: repo.forks_count,
+                        open_issues_count: repo.open_issues_count,
+                        language: repo.language,
+                        updated_at: repo.updated_at
+                    });
+                }
+
+                Storage.set('favorites', this.favorites);
+                this.renderRepoTable();
+                this.updateStats();
+            }
+
+            updateStats() {
+                document.getElementById('totalRepos').textContent = this.favorites.length;
+                document.getElementById('totalStars').textContent = formatCompact(this.favorites.reduce((sum, repo) => sum + repo.stargazers_count, 0));
+                document.getElementById('totalContributors').textContent = '~' + (this.favorites.length * 10);
+                
+                const weekAgo = new Date();
+                weekAgo.setDate(weekAgo.getDate() - 7);
+                const weeklyUpdates = this.favorites.filter(repo => new Date(repo.updated_at) > weekAgo).length;
+                document.getElementById('weeklyUpdates').textContent = weeklyUpdates;
+            }
+
+            viewRepoDetail(owner, repo) {
+                // 切换到详情页
+                document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
+                document.querySelector('[data-page="detail"]').classList.add('active');
+                document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+                document.getElementById('detail').classList.add('active');
+
+                // 加载详情
+                this.loadRepoDetail(owner, repo);
+            }
+
+            async loadRepoDetail(owner, repo) {
+                try {
+                    console.log(`Loading repo detail for: ${owner}/${repo}`);
+
+                    // 先请求基本信息（这个是必须的）
+                    const repoInfo = await this.api.getRepoInfo(owner, repo);
+                    this.renderRepoInfo(repoInfo);
+
+                    // 其他数据容错加载，即使某个失败也不影响整体
+                    const loadOptionalData = async (apiFn, fallback = []) => {
+                        try {
+                            return await apiFn();
+                        } catch (error) {
+                            console.warn('Optional data load failed:', error);
+                            return fallback;
+                        }
+                    };
+
+                    // 并行加载其他可选数据
+                    const [stargazers, contributors, commits, issues, languages] = await Promise.all([
+                        loadOptionalData(() => this.api.getStargazers(owner, repo), []),
+                        loadOptionalData(() => this.api.getContributors(owner, repo), []),
+                        loadOptionalData(() => this.api.getCommits(owner, repo), []),
+                        loadOptionalData(() => this.api.getIssues(owner, repo), []),
+                        loadOptionalData(() => this.api.getLanguages(owner, repo), {})
+                    ]);
+
+                    // 分别渲染各个组件（有数据才渲染）
+                    if (stargazers && stargazers.length > 0) {
+                        this.renderStarChart(stargazers);
+                    }
+                    if (contributors && contributors.length > 0) {
+                        this.renderContributors(contributors);
+                    }
+                    if (commits && commits.length > 0) {
+                        this.renderCommitChart(commits);
+                    }
+                    if (Object.keys(languages || {}).length > 0) {
+                        this.renderLanguagesChart(languages);
+                    }
+                    if (issues && issues.length > 0) {
+                        this.renderIssueStats(issues);
+                    }
+
+                    console.log('Repo detail loaded successfully!');
+
+                } catch (error) {
+                    console.error('Failed to load repo detail:', error);
+                    alert(`加载失败: ${error.message}\n请检查仓库名称是否正确（格式: owner/repo）`);
+                }
+            }
+
+            renderRepoInfo(repo) {
+                const repoCard = document.getElementById('repoCard');
+                repoCard.style.display = 'block';
+
+                document.getElementById('repoAvatar').src = repo.owner.avatar_url;
+                document.getElementById('repoName').textContent = `${repo.owner.login} / ${repo.name}`;
+                document.getElementById('repoDescription').textContent = repo.description || '无描述';
+                document.getElementById('repoStars').textContent = formatCompact(repo.stargazers_count);
+                document.getElementById('repoForks').textContent = formatCompact(repo.forks_count);
+                document.getElementById('repoIssues').textContent = repo.open_issues_count;
+                document.getElementById('repoWatchers').textContent = formatCompact(repo.watchers_count);
+                document.getElementById('repoLanguage').innerHTML = `语言: <span>${repo.language || '未知'}</span>`;
+                document.getElementById('repoLicense').innerHTML = `📜 <span>${repo.license ? repo.license.name : '无'}</span>`;
+                document.getElementById('repoCreated').textContent = `创建于 ${formatDate(repo.created_at)}`;
+                document.getElementById('repoUpdated').textContent = `最后推送: ${timeAgo(repo.pushed_at)}`;
+            }
+
+            renderStarChart(stargazers) {
+                if (!stargazers || stargazers.length === 0) {
+                    console.log('No stargazers data to render');
+                    return;
+                }
+
+                // 按日期分组 Star 数据
+                const starData = {};
+                stargazers.forEach(star => {
+                    if (star && star.starred_at) {
+                        const date = formatDate(star.starred_at);
+                        starData[date] = (starData[date] || 0) + 1;
+                    }
+                });
+
+                // 计算累计 Star 数
+                const dates = Object.keys(starData).sort();
+                if (dates.length === 0) {
+                    console.log('No valid star data');
+                    return;
+                }
+
+                const cumulativeStars = [];
+                let total = 0;
+                dates.forEach(date => {
+                    total += starData[date];
+                    cumulativeStars.push(total);
+                });
+
+                const ctx = document.getElementById('starChart').getContext('2d');
+                document.getElementById('starChartContainer').style.display = 'block';
+
+                if (window.starChart && typeof window.starChart.destroy === 'function') {
+                    window.starChart.destroy();
+                }
+
+                window.starChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: dates,
+                        datasets: [{
+                            label: '累计 Star 数',
+                            data: cumulativeStars,
+                            borderColor: '#58A6FF',
+                            backgroundColor: 'rgba(88, 166, 255, 0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            },
+                            y: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            renderCommitChart(commits) {
+                if (!commits || commits.length === 0) {
+                    console.log('No commits data to render');
+                    return;
+                }
+
+                const dailyCommits = aggregateByDay(commits);
+                const dates = Object.keys(dailyCommits).sort();
+                
+                if (dates.length === 0) {
+                    console.log('No valid commit data');
+                    return;
+                }
+
+                const commitCounts = dates.map(date => dailyCommits[date]);
+
+                const ctx = document.getElementById('commitChart').getContext('2d');
+                document.getElementById('commitChartContainer').style.display = 'block';
+
+                if (window.commitChart && typeof window.commitChart.destroy === 'function') {
+                    window.commitChart.destroy();
+                }
+
+                window.commitChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: dates,
+                        datasets: [{
+                            label: '每日提交数',
+                            data: commitCounts,
+                            backgroundColor: '#3FB950',
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            },
+                            y: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            renderContributors(contributors) {
+                if (!contributors || contributors.length === 0) {
+                    console.log('No contributors data to render');
+                    return;
+                }
+
+                const container = document.getElementById('contributorsContainer');
+                container.innerHTML = '';
+                document.getElementById('contributorsList').style.display = 'block';
+
+                const maxCommits = Math.max(...contributors.map(c => c.contributions || 0));
+
+                contributors.forEach(contributor => {
+                    if (!contributor) return;
+                    const item = document.createElement('div');
+                    item.className = 'contributor-item';
+                    const percentage = maxCommits > 0 ? (contributor.contributions / maxCommits) * 100 : 0;
+                    item.innerHTML = `
+                        <img src="${contributor.avatar_url || ''}" alt="Avatar" class="contributor-avatar">
+                        <div class="contributor-info">
+                            <div class="contributor-name">${contributor.login || 'Unknown'}</div>
+                            <div class="contributor-commits">${contributor.contributions || 0} commits</div>
+                        </div>
+                        <div class="contributor-bar">
+                            <div class="contributor-progress" style="width: ${percentage}%"></div>
+                        </div>
+                    `;
+                    container.appendChild(item);
+                });
+            }
+
+            renderLanguagesChart(languages) {
+                if (!languages || Object.keys(languages).length === 0) {
+                    console.log('No languages data to render');
+                    return;
+                }
+
+                const ctx = document.getElementById('languagesChart').getContext('2d');
+                document.getElementById('languagesChartContainer').style.display = 'block';
+
+                const languageNames = Object.keys(languages);
+                const languageValues = Object.values(languages);
+
+                if (window.languagesChart && typeof window.languagesChart.destroy === 'function') {
+                    window.languagesChart.destroy();
+                }
+
+                window.languagesChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: languageNames,
+                        datasets: [{
+                            data: languageValues,
+                            backgroundColor: languageNames.map(lang => getLanguageColor(lang)),
+                            borderWidth: 1,
+                            borderColor: '#161B22'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: {
+                                    color: '#E6EDF3'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            renderIssueStats(issues) {
+                if (!issues || issues.length === 0) {
+                    console.log('No issues data to render');
+                    return;
+                }
+
+                const openIssues = issues.filter(issue => issue && issue.state === 'open').length;
+                const closedIssues = issues.filter(issue => issue && issue.state === 'closed').length;
+                const totalIssues = issues.length;
+                const closeRate = totalIssues > 0 ? calcPercentage(closedIssues, totalIssues) : 0;
+
+                document.getElementById('openIssues').textContent = openIssues;
+                document.getElementById('closedIssues').textContent = closedIssues;
+                document.getElementById('issueCloseRate').textContent = `${closeRate}%`;
+                document.getElementById('issueStats').style.display = 'block';
+            }
+
+            async compareRepos(repoStrings) {
+                try {
+                    const reposData = await Promise.all(
+                        repoStrings.map(async (repoStr) => {
+                            const [owner, repo] = repoStr.split('/');
+                            return this.api.getRepoInfo(owner, repo);
+                        })
+                    );
+
+                    this.renderCompareCharts(reposData);
+                    this.renderCompareTable(reposData);
+
+                } catch (error) {
+                    console.error('Failed to compare repos:', error);
+                    alert('对比失败，请检查仓库名称是否正确');
+                }
+            }
+
+            renderCompareCharts(repos) {
+                // 雷达图
+                const dimensions = ['stargazers_count', 'forks_count', 'open_issues_count', 'watchers_count'];
+                const normalizedData = normalizeForRadar(repos, dimensions);
+
+                const ctx = document.getElementById('radarChart').getContext('2d');
+                document.getElementById('radarChartContainer').style.display = 'block';
+
+                if (window.radarChart && typeof window.radarChart.destroy === 'function') {
+                    window.radarChart.destroy();
+                }
+
+                window.radarChart = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: ['Stars', 'Forks', 'Issues', 'Watchers'],
+                        datasets: repos.map((repo, index) => ({
+                            label: `${repo.owner.login}/${repo.name}`,
+                            data: dimensions.map(dim => normalizedData[index][dim]),
+                            borderColor: ['#58A6FF', '#3FB950', '#BC8CFF'][index],
+                            backgroundColor: ['rgba(88, 166, 255, 0.2)', 'rgba(63, 185, 80, 0.2)', 'rgba(188, 140, 255, 0.2)'][index]
+                        }))
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            r: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                angleLines: {
+                                    color: '#30363D'
+                                },
+                                pointLabels: {
+                                    color: '#8B949E'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            }
+                        }
+                    }
+                });
+
+                // 柱状图
+                const barCtx = document.getElementById('barChart').getContext('2d');
+                document.getElementById('barChartContainer').style.display = 'block';
+
+                if (window.barChart && typeof window.barChart.destroy === 'function') {
+                    window.barChart.destroy();
+                }
+
+                window.barChart = new Chart(barCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Stars', 'Forks', 'Issues', 'Watchers'],
+                        datasets: repos.map((repo, index) => ({
+                            label: `${repo.owner.login}/${repo.name}`,
+                            data: [repo.stargazers_count, repo.forks_count, repo.open_issues_count, repo.watchers_count],
+                            backgroundColor: ['#58A6FF', '#3FB950', '#BC8CFF'][index]
+                        }))
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            },
+                            y: {
+                                grid: {
+                                    color: '#30363D'
+                                },
+                                ticks: {
+                                    color: '#8B949E'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            renderCompareTable(repos) {
+                const tbody = document.getElementById('compareTableBody');
+                tbody.innerHTML = '';
+                document.getElementById('compareTableContainer').style.display = 'block';
+
+                // 更新表头
+                document.getElementById('compareRepo1').textContent = repos[0] ? `${repos[0].owner.login}/${repos[0].name}` : '仓库 1';
+                document.getElementById('compareRepo2').textContent = repos[1] ? `${repos[1].owner.login}/${repos[1].name}` : '仓库 2';
+                document.getElementById('compareRepo3').textContent = repos[2] ? `${repos[2].owner.login}/${repos[2].name}` : '仓库 3';
+
+                const metrics = [
+                    { label: 'Stars', key: 'stargazers_count', formatter: formatCompact },
+                    { label: 'Forks', key: 'forks_count', formatter: formatCompact },
+                    { label: 'Open Issues', key: 'open_issues_count', formatter: formatNumber },
+                    { label: 'Watchers', key: 'watchers_count', formatter: formatCompact },
+                    { label: 'Language', key: 'language', formatter: (v) => v || '未知' },
+                    { label: 'License', key: 'license', formatter: (v) => v ? v.name : '无' },
+                    { label: 'Created', key: 'created_at', formatter: formatDate },
+                    { label: 'Last Updated', key: 'updated_at', formatter: timeAgo }
+                ];
+
+                metrics.forEach(metric => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${metric.label}</td>
+                        <td>${repos[0] ? metric.formatter(repos[0][metric.key]) : '-'}</td>
+                        <td>${repos[1] ? metric.formatter(repos[1][metric.key]) : '-'}</td>
+                        <td>${repos[2] ? metric.formatter(repos[2][metric.key]) : '-'}</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
+
+            loadFavorites() {
+                const container = document.getElementById('favoritesList');
+                if (this.favorites.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <h3>还没有收藏项目</h3>
+                            <p>去热门项目列表添加吧！</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                container.innerHTML = '';
+                this.favorites.forEach(repo => {
+                    const card = document.createElement('div');
+                    card.className = 'repo-card';
+                    card.innerHTML = `
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                            <div class="repo-info">
+                                <img src="https://github.com/${repo.owner}.png" alt="Avatar" class="repo-avatar">
+                                <div class="repo-details">
+                                    <h4>
+                                        <span class="repo-owner">${repo.owner}</span> / ${repo.name}
+                                    </h4>
+                                    <div style="display: flex; gap: 16px; margin-top: 8px;">
+                                        <span>⭐ ${formatCompact(repo.stargazers_count)}</span>
+                                        <span>🍴 ${formatCompact(repo.forks_count)}</span>
+                                        <span>${repo.language || '未知'}</span>
+                                        <span>${timeAgo(repo.updated_at)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button class="btn" onclick="app.viewRepoDetail('${repo.owner}', '${repo.name}')">
+                                    查看详情
+                                </button>
+                                <button class="btn" onclick="app.removeFavorite('${repo.full_name}')">
+                                    删除
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            }
+
+            removeFavorite(repoFullName) {
+                const index = this.favorites.findIndex(fav => fav.full_name === repoFullName);
+                if (index > -1) {
+                    this.favorites.splice(index, 1);
+                    Storage.set('favorites', this.favorites);
+                    this.loadFavorites();
+                    this.updateStats();
+                }
+            }
+
+            filterRepos(query) {
+                if (!query) {
+                    this.renderRepoTable();
+                    return;
+                }
+
+                const filteredRepos = this.repos.filter(repo => 
+                    repo.name.toLowerCase().includes(query.toLowerCase()) ||
+                    repo.owner.login.toLowerCase().includes(query.toLowerCase()) ||
+                    (repo.description && repo.description.toLowerCase().includes(query.toLowerCase()))
+                );
+
+                const tbody = document.getElementById('repoTableBody');
+                tbody.innerHTML = '';
+
+                filteredRepos.forEach((repo, index) => {
+                    const isStarred = this.favorites.some(fav => fav.full_name === repo.full_name);
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${index + 1}</td>
+                        <td>
+                            <button class="star-btn ${isStarred ? 'starred' : ''}" data-repo="${repo.full_name}">
+                                ⭐
+                            </button>
+                        </td>
+                        <td>
+                            <div class="repo-info">
+                                <img src="${repo.owner.avatar_url}" alt="Avatar" class="repo-avatar">
+                                <div class="repo-details">
+                                    <h4>
+                                        <span class="repo-owner">${repo.owner.login}</span> / ${repo.name}
+                                    </h4>
+                                    <p>${repo.description || '无描述'}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            ${repo.language ? `
+                                <div class="language-tag">
+                                    <div class="language-dot" style="background-color: ${getLanguageColor(repo.language)}"></div>
+                                    <span>${repo.language}</span>
+                                </div>
+                            ` : '-'}
+                        </td>
+                        <td class="num-format">${formatCompact(repo.stargazers_count)}</td>
+                        <td class="num-format">${formatCompact(repo.forks_count)}</td>
+                        <td class="num-format">${repo.open_issues_count}</td>
+                        <td>${timeAgo(repo.updated_at)}</td>
+                        <td>
+                            <button class="btn" onclick="app.viewRepoDetail('${repo.owner.login}', '${repo.name}')">
+                                查看详情
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+
+                // 重新绑定收藏按钮事件
+                document.querySelectorAll('.star-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const repoFullName = e.target.dataset.repo;
+                        this.toggleFavorite(repoFullName);
+                    });
+                });
+            }
+
+            showLoading(page) {
+                // 暂时不使用这个方法，避免覆盖页面内容
+            }
+
+            hideLoading(page) {
+                // 暂时不使用这个方法
+            }
+        }
+
+        // 初始化应用
+        const app = new GitScopeApp();
+    </script>
+</body>
+</html>
